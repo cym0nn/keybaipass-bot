@@ -2,7 +2,13 @@ const http = require('http');
 const { Client, GatewayIntentBits, Events, SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 
-const { DISCORD_TOKEN, KEYBYPASS_API_KEY, PORT = 3000 } = process.env;
+try { process.loadEnvFile(); } catch {} // reads .env if present
+
+// Remove stray spaces, quotes or a "Bot " prefix from pasted values
+const clean = v => (v || '').trim().replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '');
+const DISCORD_TOKEN = clean(process.env.DISCORD_TOKEN);
+const KEYBYPASS_API_KEY = clean(process.env.KEYBYPASS_API_KEY);
+const PORT = process.env.PORT || 3000;
 const RED = 0xff2e47;
 
 // From keybypass.net/supported. Edit when their list changes.
