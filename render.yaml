@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: keybypass-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: KEYBYPASS_API_KEY
+        sync: false
