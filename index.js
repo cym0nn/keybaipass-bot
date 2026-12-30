@@ -2,7 +2,13 @@ const http = require('http');
 const { Client, GatewayIntentBits, Events, SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 
-const { DISCORD_TOKEN, KEYBYPASS_API_KEY, PORT = 3000 } = process.env;
+try { process.loadEnvFile(); } catch {} // reads .env if present
+
+// Remove stray spaces, quotes or a "Bot " prefix from pasted values
+const clean = v => (v || '').trim().replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '');
+const DISCORD_TOKEN = clean(process.env.DISCORD_TOKEN);
+const KEYBYPASS_API_KEY = clean(process.env.KEYBYPASS_API_KEY);
+const PORT = process.env.PORT || 3000;
 const RED = 0xff2e47;
 
 // From keybypass.net/supported. Edit when their list changes.
@@ -35,14 +41,15 @@ async function bypass(link) {
     signal: AbortSignal.timeout(60000),
   });
   const data = await r.json();
-  if (!data.success || !/^https?:\/\//i.test(data.direct)) throw new Error(data.error || 'Bypass failed.');
-  return data.direct;
+  const direct = data.success ? String(data.direct || '') : '';
+  if (!direct) throw new Error(data.error || data.message || `KeyBypass replied ${r.status}`);
+  return direct;
 }
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once(Events.ClientReady, async c => {
   await c.application.commands.set(commands);
-  console.log('Online as ' + c.user.tag);
+  console.log('v3 online as ' + c.user.tag);
 });
 
 client.on(Events.InteractionCreate, async i => {
@@ -61,18 +68,24 @@ client.on(Events.InteractionCreate, async i => {
     if (!url || !/^https?:$/.test(url.protocol))
       return await i.editReply('Enter a full link starting with http:// or https://');
     const direct = await bypass(url.href);
-    const embed = new EmbedBuilder().setColor(RED).setTitle('Bypassed').setDescription('```\n' + direct.slice(0, 4000) + '\n```');
-    const components = direct.length <= 512
+    const embed = new EmbedBuilder().setColor(RED).setTitle('Bypassed');
+    const files = [];
+    if (direct.length <= 4000 && !direct.includes('```')) embed.setDescription('```\n' + direct + '\n```');
+    else {
+      embed.setDescription('The result is in the attached file.');
+      files.push({ attachment: Buffer.from(direct), name: 'result.txt' });
+    }
+    const components = /^https?:\/\/\S+$/i.test(direct) && direct.length <= 512
       ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Open link').setStyle(ButtonStyle.Link).setURL(direct))]
       : [];
-    await i.editReply({ embeds: [embed], components });
+    await i.editReply({ embeds: [embed], files, components });
   } catch (err) {
     console.error(err.message);
-    const content = 'Could not bypass that link. Try again.';
+    const content = ('Could not bypass that link: ' + err.message).slice(0, 1900);
     await (i.deferred ? i.editReply(content) : i.reply({ content, flags })).catch(() => {});
   }
 });
 
 // Render's free web service needs an open port
-http.createServer((req, res) => res.end(client.isReady() ? 'online' : 'starting')).listen(PORT);
+http.createServer((req, res) => res.end((client.isReady() ? 'online' : 'starting') + ' v3')).listen(PORT);
 client.login(DISCORD_TOKEN).catch(e => { console.error(e.message); process.exit(1); });
